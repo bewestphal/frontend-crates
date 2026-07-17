@@ -33,19 +33,10 @@ import markers as markers_mod  # noqa: E402
 from tests.parity import markup  # noqa: E402
 
 
-def _fixtures_root() -> Path:
-    env = os.environ.get("CONFORMANCE_FIXTURES_ROOT")
-    if env:
-        return Path(env)
-    xdg = os.environ.get("XDG_CACHE_HOME")
-    base = Path(xdg) if xdg else Path.home() / ".cache"
-    return base / "dynamo" / "conformance-fixtures"
-
-
 def _ensure_fixtures() -> Path:
-    root = _fixtures_root()
-    cfc.ensure_extracted(root)
-    return root
+    # Manifest-pinned snapshot, immune to sibling checkouts repointing the shared
+    # cache symlink mid-run (the flake class conformance/README documents).
+    return cfc.resolve_fixtures_root()
 
 
 def _registry() -> dict:

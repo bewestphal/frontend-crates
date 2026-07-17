@@ -62,22 +62,28 @@ REASONING_SUITES = ("reasoning.batch", "reasoning.stream")
 _TODO_MARKER = "not yet authored"
 
 
-def fixtures_root() -> Path:
+def resolve_fixtures_root() -> Path:
+    """The manifest-pinned snapshot dir. Runs extract_fixtures.py (instant on cache
+    hit) and reads the snapshot path it prints — NEVER the shared
+    `<cache>/toolcalling` symlink, which sibling checkouts pinning other snapshots
+    race to repoint mid-run (see conformance/README "Invariants"). An exported
+    CONFORMANCE_FIXTURES_ROOT (set by _common.sh) wins."""
     env = os.environ.get("CONFORMANCE_FIXTURES_ROOT")
     if env:
-        return Path(env)
-    xdg = os.environ.get("XDG_CACHE_HOME")
-    base = Path(xdg) if xdg else Path.home() / ".cache"
-    return base / "dynamo" / "conformance-fixtures"
-
-
-def ensure_extracted(root: Path) -> None:
-    if (root / "toolcalling").is_dir():
-        return
-    # Only the default cache can be (re)extracted; an explicit root must exist.
-    if os.environ.get("CONFORMANCE_FIXTURES_ROOT"):
-        sys.exit(f"fixtures root {root} has no toolcalling/ dir")
-    subprocess.run([sys.executable, str(HERE / "extract_fixtures.py")], check=True)
+        root = Path(env)
+        if not (root / "toolcalling").is_dir():
+            sys.exit(f"fixtures root {root} has no toolcalling/ dir")
+        return root
+    proc = subprocess.run(
+        [sys.executable, str(HERE / "extract_fixtures.py")],
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    snap = Path(proc.stdout.strip().splitlines()[-1])
+    if not (snap / "toolcalling").is_dir():
+        sys.exit(f"extract_fixtures.py returned an unusable snapshot dir: {snap}")
+    return snap
 
 
 class Report:
@@ -287,10 +293,12 @@ def main() -> int:
     if not args.family and not args.all:
         ap.error("pass --family <f> (repeatable) or --all")
 
-    root = args.fixtures_root or fixtures_root()
     if args.fixtures_root:
-        os.environ["CONFORMANCE_FIXTURES_ROOT"] = str(args.fixtures_root)
-    ensure_extracted(root)
+        root = args.fixtures_root
+        if not (root / "toolcalling").is_dir():
+            sys.exit(f"fixtures root {root} has no toolcalling/ dir")
+    else:
+        root = resolve_fixtures_root()
     taxonomy = yaml.safe_load(args.taxonomy.read_text())
     registry = yaml.safe_load(args.registry.read_text())
     registry_families = set(registry["families"])
