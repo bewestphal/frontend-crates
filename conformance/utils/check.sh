@@ -2,15 +2,17 @@
 # SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 # SPDX-License-Identifier: Apache-2.0
 #
-# check.sh <dynamo|vllm|sglang|all> [batch|stream|all] [--container N|--pip] [--dry-run]
+# check.sh <dynamo|vllm|sglang|coverage|all> [batch|stream|all] [--container N|--pip] [--dry-run]
 #   Run a parser against the committed fixtures and report pass/fail (read-only).
 #     dynamo [batch|stream|all]  Dynamo Rust parser vs expected.dynamo_v2 / expected.dynamo_v1 (cargo test)
 #     vllm   [--container N|--pip]   vLLM Python parser vs expected.vllm_python / expected.vllm
 #     sglang [--container N|--pip]   SGLang Python parser vs expected.sglang_python
+#     coverage [--family F ...]      fixture-coverage + marker-registration lint vs
+#                                    case-taxonomy.yaml (defaults to --all families)
 #     all    [--container-vllm N --container-sglang M] [--allow-peer-failures]
-#            dynamo(all) + vllm + sglang. Fails the run on any parser failure;
-#            pass --allow-peer-failures (alias --best-effort-peers) to keep the
-#            old behavior of reporting peer failures without failing the command.
+#            dynamo(all) + vllm + sglang + coverage. Fails the run on any parser
+#            failure; pass --allow-peer-failures (alias --best-effort-peers) to keep
+#            the old behavior of reporting peer failures without failing the command.
 
 DRY=0; args=()
 while [ $# -gt 0 ]; do case "$1" in --dry-run|--dryrun) DRY=1; shift;; *) args+=("$1"); shift;; esac; done
@@ -42,12 +44,19 @@ run_engine() {  # $1=vllm|sglang  $2..=passthrough (--container N|--pip)
     --fixtures "$STAGE/tests/parity/toolcalling/fixtures" "$@"
 }
 
+run_coverage() {  # $@ = passthrough (--family F ...); defaults to --all
+  if [ "$DRY" = 1 ]; then echo "[dry-run] python3 $TOOLS/check_family_coverage.py ${*:---all}"; return; fi
+  if [ $# -gt 0 ]; then python3 "$TOOLS/check_family_coverage.py" "$@"
+  else python3 "$TOOLS/check_family_coverage.py" --all; fi
+}
+
 engine="${1:-}"; shift || true
 [ -n "$engine" ] || usage
 case "$engine" in
   dynamo) run_dynamo "${1:-all}" ;;
   vllm)   run_engine vllm "$@" ;;
   sglang) run_engine sglang "$@" ;;
+  coverage) run_coverage "$@" ;;
   all)
     cv=""; cs=""; allow_peer=0; rc=0
     while [ $# -gt 0 ]; do case "$1" in
@@ -57,6 +66,7 @@ case "$engine" in
         *) shift ;;
       esac; done
     run_dynamo all || rc=1
+    run_coverage || rc=1
     peer_rc=0
     if [ -n "$cv" ]; then run_engine vllm --container "$cv" || peer_rc=1
     else echo "(skipped vllm: pass --container-vllm NAME or 'check.sh vllm --pip')"; fi

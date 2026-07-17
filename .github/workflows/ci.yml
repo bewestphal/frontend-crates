@@ -128,6 +128,14 @@ jobs:
           echo "conformance matrix rendered: $(wc -c < "$OUT") bytes"
           cp "$OUT" conformance/utils/CONFORMITY.html
 
+      # Fixture-coverage + marker-registration lint (DIS-2442): every family's case
+      # IDs diffed against conformance/case-taxonomy.yaml, and every family's grammar
+      # tokens declared in parser_families.yaml (leak-detectable, popup-colorizable).
+      # Fails the job — the coverage gap is a CI signal BEFORE human review.
+      - name: Family coverage lint
+        run: |
+          PATH="/tmp/pvenv/bin:$PATH" python3 conformance/utils/src/check_family_coverage.py --all
+
       # Structural regression guard on the rendered charts: parser selectors present,
       # every candidate versioned from fixture provenance (not the live Cargo.toml),
       # all peer versions present, no "not yet implemented", coloring intact. Reuses the
@@ -136,7 +144,8 @@ jobs:
         run: |
           PATH="/tmp/pvenv/bin:$PATH" python3 -m pytest \
             conformance/utils/tests/test_chart_invariants.py \
-            conformance/utils/tests/test_stream_on_batch.py -q
+            conformance/utils/tests/test_stream_on_batch.py \
+            conformance/utils/tests/test_family_coverage.py -q
 
       - name: Upload conformance matrix
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
