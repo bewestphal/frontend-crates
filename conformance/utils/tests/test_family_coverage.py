@@ -15,6 +15,7 @@
 """
 import os
 import re
+import subprocess
 import sys
 from pathlib import Path
 
@@ -171,6 +172,21 @@ def test_declared_tokens_render_non_orphan() -> None:
             assert "tt-orphan" not in markup.colorize_markup(f"{open_tok}x{close_tok}", family=fam), (fam, open_tok)
         for tok in decl.get("singletons") or []:
             assert "tt-orphan" not in markup.colorize_markup(str(tok), family=fam), (fam, tok)
+
+
+def test_reasoning_only_family_skips_toolcalling_suites() -> None:
+    """`--family gpt_oss` (reasoning-only corpus family) must check the reasoning
+    suites ONLY — not fail on missing toolcalling registry/fixtures."""
+    proc = subprocess.run(
+        [sys.executable, str(SRC / "check_family_coverage.py"), "--family", "gpt_oss", "--expect-reasoning"],
+        capture_output=True,
+        text=True,
+    )
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    assert "toolcalling" not in "".join(
+        line for line in proc.stdout.splitlines() if line.startswith("FAIL")
+    )
+    assert "reasoning: gpt_oss" in proc.stdout
 
 
 def test_undeclared_pipe_token_still_orphans() -> None:

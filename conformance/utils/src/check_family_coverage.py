@@ -312,9 +312,20 @@ def main() -> int:
         for fam in sorted(tc_dir_families - registry_families):
             report.fail(f"{fam}: fixtures dir exists but family has no parser_families.yaml row")
     else:
-        toolcalling_families = sorted(args.family)
+        requested = sorted(set(args.family))
+        # A family known ONLY to the reasoning corpus (e.g. gpt_oss, granite) skips
+        # the toolcalling suites. Unknown families still default to toolcalling so a
+        # brand-new family fails loudly before registration.
+        reasoning_only = {
+            f
+            for f in requested
+            if f in reasoning_dir_families
+            and f not in registry_families
+            and f not in tc_dir_families
+        }
+        toolcalling_families = sorted(set(requested) - reasoning_only)
         reasoning_families = sorted(
-            f for f in args.family if f in reasoning_dir_families or args.expect_reasoning
+            f for f in requested if f in reasoning_dir_families or args.expect_reasoning
         )
 
     for fam in toolcalling_families:
